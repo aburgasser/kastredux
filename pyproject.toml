@@ -29,10 +29,12 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "astropy",
+    "astropy>=6",
     "matplotlib",
-    "numpy<2.0",
-    "pandas",
+    "bottleneck>=1.5"
+    "numpy>2.0",
+    "pandas>3",
+    "pyerfa>2",
     "scipy",
     "importlib_resources; python_version < '3.9'",
 ]
@@ -52,3 +54,6 @@ include-package-data = true
 "*" = ["*.dat","*.fits","*.csv","*.txt","*.css"] # includes the data files in instrument_data/ and data/
 
 [tool.setuptools_scm]
+
+[tool.ruff.lint]
+select = ["NPY201"]

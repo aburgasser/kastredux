@@ -4,6 +4,7 @@ from __future__ import print_function
 # WORKING COPY OF KAST REDUCTION CODE
 # THINGS THAT NEED FIXING
 # - fix flux calibration "wiggle" at red end of blue dispersion
+# - overscan bias subtraction
 # - documentation
 # - function docstrings
 # - if output dictionary exists, won't do anything! -> can't used saved files
@@ -35,7 +36,7 @@ if sys.version_info.major != 2 and sys.version_info.major != 3:
 	raise NameError('\nKASTREDUX only works on Python 2.7 and 3.X\n')
 if sys.version_info.major == 2:	 # switch for those using python 3
 	import string
-warnings.simplefilter('ignore', numpy.RankWarning)
+warnings.simplefilter('ignore', numpy.exceptions.RankWarning)
 
 
 ############################################################
@@ -43,7 +44,7 @@ warnings.simplefilter('ignore', numpy.RankWarning)
 ############################################################
 
 NAME = 'kastredux'
-VERSION = '2026.03.30'
+VERSION = '2026.12.20'
 __version__ = VERSION
 CODE_PATH = os.path.dirname(os.path.abspath(__file__))
 GITHUB_URL = 'https://github.com/aburgasser/kastredux/'
@@ -94,6 +95,7 @@ FLUXCALS = {
 	'G193-74': {'FILE' : 'fg193_74.dat','DESIGNATION': 'J07532740+5229357'},
 	'GD50': {'FILE' : 'fgd50.dat','DESIGNATION': 'J03485006-0058304'}, 
 	'GD108': {'FILE' : 'fgd108.dat','DESIGNATION': 'J10004733-0733312'},
+	'GD153': {'FILE' : 'fGD153.dat','DESIGNATION': 'J12570232+2201526'},
 	'GD248': {'FILE' : 'fgd248.dat','DESIGNATION': 'J23260669+1600214'},
 	'HD93521': {'FILE' : 'fhd93521.dat','DESIGNATION': 'J10482351+3734128'}, 
 	'HILTNER600': {'FILE' : 'fhilt600.dat','DESIGNATION': 'J06451337+0208146'},
@@ -2130,7 +2132,7 @@ def properDate(din,**kwargs):
 ############################################################
 
 
-def readSpectrum(filename,file_type='',delimiter='\s+',comment='#',columns=['wave','flux','unc','background','mask'],wave_unit=DEFAULT_WAVE_UNIT,flux_unit=DEFAULT_FLUX_UNIT,verbose=ERROR_CHECKING,**kwargs):
+def readSpectrum(filename,file_type='',delimiter=r'\s+',comment='#',columns=['wave','flux','unc','background','mask'],wave_unit=DEFAULT_WAVE_UNIT,flux_unit=DEFAULT_FLUX_UNIT,verbose=ERROR_CHECKING,**kwargs):
 	'''
 	:Purpose:
 
@@ -2173,7 +2175,7 @@ def readSpectrum(filename,file_type='',delimiter='\s+',comment='#',columns=['wav
 	if file_type=='': file_type=ftype
 
 
-	if file_type=='space': delimiter = '\s+'
+	if file_type=='space': delimiter = r'\s+'
 	if file_type=='tab': delimiter = '\t'
 	if file_type=='csv': delimiter = ','
 	if file_type=='semicsv': delimiter = ';'
@@ -3890,7 +3892,7 @@ def fluxReCalibrate(tellsp,spt,fit_order=4,fit_cycle=10,fit_scale='linear',corrf
 # regions of strong telluric absorption	
 	tranges = [[5800,6000],[6230,6340],[6850,7050],[7140,7350],[7580,7700],[8080,8360],[8920,9800]]
 # regions of G/A star line absorption	
-	glines = [[6548,6578]]
+	glines = [[6548,6578],[8480,8560],[8640,8680]]
 	if 'A' in spt.upper():
 		tranges = [[5800,6000],[6230,6340],[6850,7050],[7140,7350],[7580,7700],[8080,8360],[9050,9800]]
 		glines = [[6535,6593],[8194,8214],[8480,8550],[8571,8621],[8638,8688],[8718,8778],[8830,8890],[8992,9032],[9196,9256],[9526,9576]]
@@ -3903,7 +3905,7 @@ def fluxReCalibrate(tellsp,spt,fit_order=4,fit_cycle=10,fit_scale='linear',corrf
 	mask[numpy.isfinite(tellsp.flux.value/tellsp.unc.value)==False] = 1
 	mask[tellsp.flux.value/tellsp.unc.value < snlimit] = 1
 	for t in tranges: mask[numpy.logical_and(wv>=t[0],wv<=t[1])]=1
-#	for t in glines: mask[numpy.logical_and(wv>=t[0],wv<=t[1])]=1
+	for t in glines: mask[numpy.logical_and(wv>=t[0],wv<=t[1])]=1
 	mask[numpy.logical_or(wv<fit_range[0],wv>fit_range[1])]=1
 
 
@@ -3977,7 +3979,7 @@ def telluricCalibrate(tellsp,fit_range=[6000,8900],fit_order=4,fitcycle=10,sclip
 # regions of strong telluric & absorption	
 	tranges = [[6230,6340],[6850,7050],[7140,7350],[7580,7700],[8080,8360],[8920,9200],[9250,9800]]
 # regions of G/A star line absorption	
-	glines = [[6548,6578]]
+	glines = [[6548,6578],[8480,8560],[8640,8680]]
 	if 'A' in spt.upper():
 		tranges = [[6230,6340],[6850,7050],[7140,7350],[7580,7700],[8080,8360],[9050,9200],[9250,9800]]
 		glines = [[6535,6593],[8194,8214],[8480,8550],[8571,8621],[8638,8688],[8718,8778],[8830,8890],[8992,9032],[9196,9256],[9526,9576]]
@@ -4016,7 +4018,7 @@ def telluricCalibrate(tellsp,fit_range=[6000,8900],fit_order=4,fitcycle=10,sclip
 	correction = numpy.ones(len(wv))
 	tmask = numpy.zeros(len(wv))
 	for t in tranges: tmask[numpy.logical_and(wv>=t[0],wv<=t[1])]=1
-	for t in glines: tmask[numpy.logical_and(wv>=t[0],wv<=t[1])]=0
+#	for t in glines: tmask[numpy.logical_and(wv>=t[0],wv<=t[1])]=1
 	if numpy.nansum(tmask)>0:
 		correction[numpy.logical_and(tmask==1,flx>0)] = continuum[numpy.logical_and(tmask==1,flx>0)]/flx[numpy.logical_and(tmask==1,flx>0)]
 
