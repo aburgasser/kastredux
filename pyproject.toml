@@ -30,7 +30,7 @@ classifiers = [
 ]
 dependencies = [
     "astropy>=6",
-    "matplotlib",
+    "matplotlib", 
     "bottleneck>=1.5",
     "numpy>2.0",
     "pandas>3",
